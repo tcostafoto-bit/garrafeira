@@ -151,3 +151,12 @@ Só parar para gastar dinheiro, apagar dados ou publicar algo irreversível.
 ## v0.19 — "Ver todos" nos vinhos a pedir atenção
 - Corrigido: o botão aplicava o filtro mas o ecrã não se mexia, parecia que nada abria. Agora aplica o filtro, limpa pesquisa e pontuação e leva o ecrã até à lista filtrada.
 - Auditoria de design: ficou por fazer lista de desejos/compras (precisa de tabela própria), notificações de janela de consumo (iPhone só com servidor de push, tem custo/complexidade) e estatísticas por região/ano.
+
+## Crasto Reserva Vinhas Velhas 2023 (03/12/2026)
+- Foto do Tiago com «Adiciona»: lido como **1 garrafa de 75 cl**, tinto, DOC Douro, colheita 2023, sem preço de compra.
+- Bloco `"acao":"criar"`: se o vinho já existir com o mesmo nome e ano, a app propõe **somar garrafas** (não duplica).
+- Ficha técnica do produtor: field blend de vinhas velhas (idade média 70 anos, sem percentagens por casta), 14,5 %, 16–18 °C, 18 meses em carvalho francês e americano.
+- **Valor 39 €** (36–45 €): Garrafeira Soares 35,66 € em promoção (41,95 € normal), Radar.wine desde 36,79 €, Fernando's 45,41 €.
+- **Crítica 94**: Wine Advocate 94 e Wine Spectator 93 (lidas na loja Saratoga Wine, não na fonte). Jancis Robinson não abriu.
+- **Janela 2026–2035, melhor 2028–2032**: o fim vem da Wine Spectator; o pico é estimativa minha.
+- Foto da net: imagem da Fernando's Winehouse da colheita 2023. Não a consegui abrir daqui (a rede bloqueia); no teste local aparece o rótulo desenhado.
