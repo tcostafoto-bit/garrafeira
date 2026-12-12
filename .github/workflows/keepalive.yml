@@ -1,0 +1,80 @@
+name: Manter o Supabase acordado
+
+# Reserva do cron da Vercel: faz queries reais à base de dados duas vezes por dia,
+# para o Supabase grátis nunca chegar aos 7 dias sem atividade.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+    - cron: "17 17 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: [".github/workflows/keepalive.yml"]
+
+jobs:
+  acordar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Descobrir o endereço e a chave pública do Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SITE: https://garrafeira-mu.vercel.app
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            # A chave anon é pública por natureza (vai dentro da app); lê-a do site publicado.
+            html=$(curl -fsSL "$SITE/")
+            for js in $(echo "$html" | grep -oE '/assets/[^"]+\.js' | sort -u); do
+              conteudo=$(curl -fsSL "$SITE$js")
+              [ -z "${SUPABASE_URL:-}" ] && SUPABASE_URL=$(echo "$conteudo" | grep -oE 'https://[a-z0-9]{20}\.supabase\.co' | head -1 || true)
+              [ -z "${SUPABASE_ANON_KEY:-}" ] && SUPABASE_ANON_KEY=$(echo "$conteudo" | grep -oE 'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|sb_publishable_[A-Za-z0-9_-]+' | head -1 || true)
+            done
+          fi
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::Não encontrei o endereço/chave do Supabase"; exit 1
+          fi
+          echo "::add-mask::$SUPABASE_ANON_KEY"
+          echo "Supabase: $SUPABASE_URL"
+          echo "SUPABASE_URL=$SUPABASE_URL" >> "$GITHUB_ENV"
+          echo "SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY" >> "$GITHUB_ENV"
+
+      - name: Queries reais à base de dados
+        run: |
+          set -uo pipefail
+          falhas=0
+          chamar() {
+            local nome="$1"; shift
+            local codigo
+            codigo=$(curl -sS -o /tmp/resp -w '%{http_code}' "$@" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+            echo "$nome -> HTTP $codigo: $(head -c 200 /tmp/resp)"
+            case "$codigo" in 2*) ;; *) falhas=$((falhas+1));; esac
+          }
+          # Escrita real numa tabela de uma linha (migração 006). 404 = ainda não criada: só avisa.
+          codigo=$(curl -sS -o /tmp/resp -w '%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{}')
+          echo "rpc keepalive (escrita) -> HTTP $codigo: $(head -c 200 /tmp/resp)"
+          case "$codigo" in 2*) ;; 404) echo "::warning::Falta correr a migração 006_keepalive.sql no Supabase";; *) falhas=$((falhas+1));; esac
+          # Função SQL (corre de facto no Postgres; token inventado devolve vazio)
+          chamar "rpc ver_partilha" -X POST "$SUPABASE_URL/rest/v1/rpc/ver_partilha" \
+            -H "Content-Type: application/json" -d '{"p_token":"keepalive"}'
+          # Leitura de tabelas (a RLS devolve lista vazia, mas a query corre)
+          chamar "select vinhos" "$SUPABASE_URL/rest/v1/vinhos?select=id&limit=1"
+          chamar "select consumos" "$SUPABASE_URL/rest/v1/consumos?select=id&limit=1"
+          # Serviço de autenticação
+          chamar "auth health" "$SUPABASE_URL/auth/v1/health"
+          if [ "$falhas" -gt 0 ]; then
+            echo "::error::$falhas chamadas falharam: o Supabase pode estar pausado. Retoma-o em https://supabase.com/dashboard/project/fcfuedeiqmuqxgehhfit"
+            exit 1
+          fi
+          echo "Supabase acordado às $(date -u +%FT%TZ)"
+
+      - name: Verificar o cron da Vercel (/api/keepalive)
+        continue-on-error: true
+        run: |
+          # Sem o CRON_SECRET a resposta esperada é 401: prova que a função está publicada e protegida.
+          codigo=$(curl -sS -o /tmp/k -w '%{http_code}' https://garrafeira-mu.vercel.app/api/keepalive)
+          echo "/api/keepalive sem segredo -> HTTP $codigo: $(head -c 300 /tmp/k)"
