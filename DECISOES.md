@@ -151,3 +151,12 @@ Só parar para gastar dinheiro, apagar dados ou publicar algo irreversível.
 ## v0.19 — "Ver todos" nos vinhos a pedir atenção
 - Corrigido: o botão aplicava o filtro mas o ecrã não se mexia, parecia que nada abria. Agora aplica o filtro, limpa pesquisa e pontuação e leva o ecrã até à lista filtrada.
 - Auditoria de design: ficou por fazer lista de desejos/compras (precisa de tabela própria), notificações de janela de consumo (iPhone só com servidor de push, tem custo/complexidade) e estatísticas por região/ano.
+
+## Keepalive do Supabase reforçado (2026-12-12)
+- O Supabase avisou que o projeto ia ser pausado por pouca atividade, apesar do cron da Vercel. Confirmado: `/api/keepalive` está publicado e protegido (401 sem segredo). Não há acesso aos registos da Vercel daqui; a causa provável é a query antiga (um `select` com a anon key que a RLS devolve vazio) não contar como atividade suficiente, ou o cron não estar a correr.
+- **Decisão:** duas vias independentes, com atividade real na base de dados:
+  1. Cron da Vercel (diário, 06:00 UTC): agora escreve numa tabela (função `keepalive()`), corre a função `ver_partilha` e lê `vinhos`; devolve erro 500 se falhar, para se ver nos registos.
+  2. GitHub Actions `.github/workflows/keepalive.yml`, duas vezes por dia (05:17 e 17:17 UTC): as mesmas chamadas diretas ao Supabase, sem passar pela Vercel. Se falhar, o GitHub manda email ao Tiago. Lê o endereço e a chave anon (pública) do site publicado, ou dos segredos `SUPABASE_URL`/`SUPABASE_ANON_KEY` se existirem.
+- Migração `006_keepalive.sql` (só acrescenta): tabela de uma linha `keepalive` (RLS ligada, sem políticas) e função `keepalive()` `security definer` com execute para anon. Até ser corrida, as chamadas devolvem 404 e as outras queries continuam a dar atividade.
+- Repo privado: o GitHub não desliga workflows agendados por inatividade (isso só acontece em repos públicos).
+- Se o projeto chegar a pausar: retomar no dashboard do Supabase (Restore), até 1 ano depois da pausa.

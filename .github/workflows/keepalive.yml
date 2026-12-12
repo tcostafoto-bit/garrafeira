@@ -52,6 +52,12 @@ jobs:
             echo "$nome -> HTTP $codigo: $(head -c 200 /tmp/resp)"
             case "$codigo" in 2*) ;; *) falhas=$((falhas+1));; esac
           }
+          # Escrita real numa tabela de uma linha (migração 006). 404 = ainda não criada: só avisa.
+          codigo=$(curl -sS -o /tmp/resp -w '%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{}')
+          echo "rpc keepalive (escrita) -> HTTP $codigo: $(head -c 200 /tmp/resp)"
+          case "$codigo" in 2*) ;; 404) echo "::warning::Falta correr a migração 006_keepalive.sql no Supabase";; *) falhas=$((falhas+1));; esac
           # Função SQL (corre de facto no Postgres; token inventado devolve vazio)
           chamar "rpc ver_partilha" -X POST "$SUPABASE_URL/rest/v1/rpc/ver_partilha" \
             -H "Content-Type: application/json" -d '{"p_token":"keepalive"}'
@@ -69,5 +75,6 @@ jobs:
       - name: Verificar o cron da Vercel (/api/keepalive)
         continue-on-error: true
         run: |
+          # Sem o CRON_SECRET a resposta esperada é 401: prova que a função está publicada e protegida.
           codigo=$(curl -sS -o /tmp/k -w '%{http_code}' https://garrafeira-mu.vercel.app/api/keepalive)
           echo "/api/keepalive sem segredo -> HTTP $codigo: $(head -c 300 /tmp/k)"
